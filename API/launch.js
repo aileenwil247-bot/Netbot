@@ -1,7 +1,7 @@
 const crypto = require("crypto");
+const { getRedis } = require("../lib/redis");
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
-const NETFLIX_NFTOKEN = process.env.NETFLIX_NFTOKEN;
 
 function validateInitData(initData) {
   const params = new URLSearchParams(initData);
@@ -9,7 +9,7 @@ function validateInitData(initData) {
   if (!hash) throw new Error("missing hash");
   params.delete("hash");
 
-  const dataCheckString = [...params.entries()]
+  const dcs = [...params.entries()]
     .map(([k, v]) => `${k}=${v}`)
     .sort()
     .join("\n");
@@ -18,38 +18,37 @@ function validateInitData(initData) {
     .createHmac("sha256", "WebAppData")
     .update(BOT_TOKEN)
     .digest();
-
   const computed = crypto
     .createHmac("sha256", secret)
-    .update(dataCheckString)
+    .update(dcs)
     .digest("hex");
 
-  if (!crypto.timingSafeEqual(Buffer.from(computed), Buffer.from(hash)))
+  const a = Buffer.from(computed);
+  const b = Buffer.from(hash);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b))
     throw new Error("bad signature");
 
   const authDate = Number(params.get("auth_date")) * 1000;
-  if (Date.now() - authDate > 24 * 60 * 60 * 1000)
-    throw new Error("expired");
+  if (Date.now() - authDate > 24 * 60 * 60 * 1000) throw new Error("expired");
 
   return JSON.parse(params.get("user") || "{}");
 }
 
 module.exports = async (req, res) => {
   try {
-    const initData = req.headers["x-telegram-init-data"] || "";
-    const user = validateInitData(initData);
-
+    const user = validateInitData(req.headers["x-telegram-init-data"] || "");
     if (!user.id) return res.status(401).json({ error: "no user" });
 
-    if (!NETFLIX_NFTOKEN)
-      return res.status(503).json({ error: "token not configured" });
+    const raw = await getRedis().get("netflix:nftoken");
+    if (!raw) return res.status(503).json({ error: "No token uploaded yet." });
 
-    const target =
+    const rec = typeof raw === "string" ? JSON.parse(raw) : raw;
+    const url =
       "https://www.netflix.com/unsupported?nftoken=" +
-      encodeURIComponent(NETFLIX_NFTOKEN);
+      encodeURIComponent(rec.token);
 
     res.setHeader("Cache-Control", "no-store");
-    return res.redirect(302, target);
+    return res.status(200).json({ url, updated_at: rec.updated_at });
   } catch (e) {
     return res.status(401).json({ error: e.message });
   }
