@@ -15,15 +15,14 @@
              border-radius: 10px; background: #e50914; color: #fff;
              font-size: 16px; font-weight: 600; }
     button:disabled { background: #555; }
-    #err { color: #f66; font-size: 13px; margin-top: 10px; }
+    #err { color: #f66; font-size: 13px; margin-top: 10px; min-height: 1em; }
   </style>
 </head>
 <body>
   <div class="card">
     <h1>Netflix Launcher</h1>
-    <p>This opens Netflix in your external browser with the account session
-       already applied.</p>
-    <button id="go" disabled>Opening…</button>
+    <p>Opens Netflix in your external browser with the account session applied.</p>
+    <button id="go">Open Netflix</button>
     <div id="err"></div>
   </div>
   <script>
@@ -37,19 +36,26 @@
     async function launch() {
       btn.disabled = true;
       btn.textContent = "Resolving…";
+      err.textContent = "";
       try {
         const r = await fetch("/api/launch", {
-          method: "GET",
           headers: { "X-Telegram-Init-Data": tg.initData },
-          redirect: "follow",
         });
-        if (!r.ok) {
-          const j = await r.json().catch(() => ({}));
-          throw new Error(j.error || `HTTP ${r.status}`);
-        }
-        const finalUrl = r.url;          // after redirect
-        tg.openLink(finalUrl, { try_instant_view: false });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+
+        const ageMin = j.updated_at
+          ? Math.floor((Date.now() - j.updated_at) / 60000)
+          : null;
+        if (ageMin !== null && ageMin > 25)
+          err.textContent = `Warning: token uploaded ${ageMin} min ago — likely expired.`;
+
+        tg.openLink(j.url);
         btn.textContent = "Opened in browser";
+        setTimeout(() => {
+          btn.disabled = false;
+          btn.textContent = "Open Netflix";
+        }, 2000);
       } catch (e) {
         err.textContent = e.message;
         btn.disabled = false;
@@ -58,8 +64,6 @@
     }
 
     btn.addEventListener("click", launch);
-    btn.disabled = false;
-    btn.textContent = "Open Netflix";
   </script>
 </body>
 </html>
