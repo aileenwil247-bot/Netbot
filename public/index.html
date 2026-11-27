@@ -17,7 +17,8 @@
     button:disabled { background: #555; }
     #err  { color: #f66; font-size: 13px; margin-top: 10px; min-height: 1em; }
     #info { color: #666; font-size: 11px; margin-top: 16px;
-            font-family: ui-monospace, monospace; word-break: break-all; }
+            font-family: ui-monospace, monospace; word-break: break-all;
+            text-align: left; line-height: 1.5; }
   </style>
 </head>
 <body>
@@ -37,17 +38,24 @@
     const err  = document.getElementById("err");
     const info = document.getElementById("info");
 
-    // Diagnostic — shows up under the button, tells you what Telegram gave us
-    info.textContent =
-      "initData: " + (tg.initData ? tg.initData.length + " chars" : "EMPTY") +
-      "  |  user: "   + (tg.initDataUnsafe?.user?.id ?? "none") +
-      "  |  platform: " + (tg.platform || "?");
+    // --- diagnostic: what Telegram actually gave us -----------------
+    info.innerHTML =
+      "initData: "   + (tg.initData ? tg.initData.length + " chars" : "EMPTY") + "<br>" +
+      "platform: "   + (tg.platform  || "?") + "<br>" +
+      "version: "    + (tg.version   || "?") + "<br>" +
+      "user: "       + (tg.initDataUnsafe?.user?.id      ?? "none") + "<br>" +
+      "query_id: "   + (tg.initDataUnsafe?.query_id      ?? "none") + "<br>" +
+      "start_param: "+ (tg.initDataUnsafe?.start_param   ?? "none") + "<br>" +
+      "colorScheme: "+ (tg.colorScheme || "?") + "<br>" +
+      "isExpanded: " + tg.isExpanded + "<br>" +
+      "viewportH: "  + tg.viewportStableHeight;
 
     async function launch() {
       if (!tg.initData) {
         err.textContent =
-          "No Telegram init data. Open this page from inside Telegram " +
-          "(tap the bot's Menu Button), not in a browser tab.";
+          "No Telegram init data. Open from inside Telegram via the " +
+          "bot's Menu Button, not a browser tab, and make sure the Mini " +
+          "App is registered with BotFather.";
         return;
       }
 
