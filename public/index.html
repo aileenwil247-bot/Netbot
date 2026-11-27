@@ -7,7 +7,7 @@
   <style>
     body { font-family: system-ui, sans-serif; margin: 0; padding: 24px;
            background: #141414; color: #fff; text-align: center; }
-    .card { max-width: 380px; margin: 10vh auto; background: #1f1f1f;
+    .card { max-width: 380px; margin: 8vh auto; background: #1f1f1f;
             border-radius: 16px; padding: 24px; }
     h1 { font-size: 20px; margin: 0 0 12px; }
     p  { color: #aaa; font-size: 14px; line-height: 1.5; }
@@ -15,7 +15,9 @@
              border-radius: 10px; background: #e50914; color: #fff;
              font-size: 16px; font-weight: 600; }
     button:disabled { background: #555; }
-    #err { color: #f66; font-size: 13px; margin-top: 10px; min-height: 1em; }
+    #err  { color: #f66; font-size: 13px; margin-top: 10px; min-height: 1em; }
+    #info { color: #666; font-size: 11px; margin-top: 16px;
+            font-family: ui-monospace, monospace; word-break: break-all; }
   </style>
 </head>
 <body>
@@ -24,19 +26,35 @@
     <p>Opens Netflix in your external browser with the account session applied.</p>
     <button id="go">Open Netflix</button>
     <div id="err"></div>
+    <div id="info"></div>
   </div>
   <script>
     const tg = window.Telegram.WebApp;
     tg.ready();
     tg.expand();
 
-    const btn = document.getElementById("go");
-    const err = document.getElementById("err");
+    const btn  = document.getElementById("go");
+    const err  = document.getElementById("err");
+    const info = document.getElementById("info");
+
+    // Diagnostic — shows up under the button, tells you what Telegram gave us
+    info.textContent =
+      "initData: " + (tg.initData ? tg.initData.length + " chars" : "EMPTY") +
+      "  |  user: "   + (tg.initDataUnsafe?.user?.id ?? "none") +
+      "  |  platform: " + (tg.platform || "?");
 
     async function launch() {
+      if (!tg.initData) {
+        err.textContent =
+          "No Telegram init data. Open this page from inside Telegram " +
+          "(tap the bot's Menu Button), not in a browser tab.";
+        return;
+      }
+
       btn.disabled = true;
       btn.textContent = "Resolving…";
       err.textContent = "";
+
       try {
         const r = await fetch("/api/launch", {
           headers: { "X-Telegram-Init-Data": tg.initData },
