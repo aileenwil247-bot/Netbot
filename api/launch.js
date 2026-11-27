@@ -1,9 +1,10 @@
 const crypto = require("crypto");
-const { getRedis } = require("../lib/redis");
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
+const KEY = "netflix:nftoken";
 
 function validateInitData(initData) {
+  if (!BOT_TOKEN) throw new Error("BOT_TOKEN not configured");
   const params = new URLSearchParams(initData);
   const hash = params.get("hash");
   if (!hash) throw new Error("missing hash");
@@ -14,14 +15,8 @@ function validateInitData(initData) {
     .sort()
     .join("\n");
 
-  const secret = crypto
-    .createHmac("sha256", "WebAppData")
-    .update(BOT_TOKEN)
-    .digest();
-  const computed = crypto
-    .createHmac("sha256", secret)
-    .update(dcs)
-    .digest("hex");
+  const secret = crypto.createHmac("sha256", "WebAppData").update(BOT_TOKEN).digest();
+  const computed = crypto.createHmac("sha256", secret).update(dcs).digest("hex");
 
   const a = Buffer.from(computed);
   const b = Buffer.from(hash);
@@ -34,22 +29,37 @@ function validateInitData(initData) {
   return JSON.parse(params.get("user") || "{}");
 }
 
-module.exports = async (req, res) => {
+async function handler(req, res) {
+  let user;
+  try { user = validateInitData(req.headers["x-telegram-init-data"] || ""); }
+  catch (e) { return res.status(401).json({ error: e.message }); }
+
+  if (!user.id) return res.status(401).json({ error: "no user" });
+
+  let redis;
   try {
-    const user = validateInitData(req.headers["x-telegram-init-data"] || "");
-    if (!user.id) return res.status(401).json({ error: "no user" });
-
-    const raw = await getRedis().get("netflix:nftoken");
-    if (!raw) return res.status(503).json({ error: "No token uploaded yet." });
-
-    const rec = typeof raw === "string" ? JSON.parse(raw) : raw;
-    const url =
-      "https://www.netflix.com/unsupported?nftoken=" +
-      encodeURIComponent(rec.token);
-
-    res.setHeader("Cache-Control", "no-store");
-    return res.status(200).json({ url, updated_at: rec.updated_at });
+    const { getRedis } = require("../lib/redis");
+    redis = getRedis();
   } catch (e) {
-    return res.status(401).json({ error: e.message });
+    return res.status(500).json({ error: `redis init failed: ${e.message}` });
+  }
+
+  let raw;
+  try { raw = await redis.get(KEY); }
+  catch (e) { return res.status(502).json({ error: `redis get failed: ${e.message}` }); }
+  if (!raw) return res.status(503).json({ error: "No token uploaded yet." });
+
+  const rec = typeof raw === "string" ? JSON.parse(raw) : raw;
+  const url = "https://www.netflix.com/unsupported?nftoken=" + encodeURIComponent(rec.token);
+
+  res.setHeader("Cache-Control", "no-store");
+  return res.status(200).json({ url, updated_at: rec.updated_at });
+}
+
+module.exports = async (req, res) => {
+  try { return await handler(req, res); }
+  catch (e) {
+    console.error("[launch] uncaught:", e);
+    return res.status(500).json({ error: `uncaught: ${e.message}` });
   }
 };
